@@ -1,14 +1,45 @@
-name: Sync site source
+name: Sync finished site
 
 on:
-  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/sync-site.yml
 
 permissions:
   contents: write
 
 jobs:
   sync:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Placeholder
-        run: echo "Site sync workflow is not configured yet."
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download and verify finished site bundle
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-delay 2 "https://envs.sh/iIEhTzUR.zip" -o /tmp/site.zip \
+            || curl -fsSL --retry 3 --retry-delay 2 -A "Mozilla/5.0" -e "https://tmpfiles.org/wQeaAiuv8YiB/nerissa-site.zip" "https://tmpfiles.org/dl/1798731993.724d72b608a9c254/wQeaAiuv8YiB/nerissa-site.zip" -o /tmp/site.zip
+          echo "05f53486c8512f4e92c8bc0d651a364d32008711bfd3958d7de08ae159f4f756  /tmp/site.zip" | sha256sum -c -
+          rm -rf /tmp/site
+          mkdir -p /tmp/site
+          unzip -q /tmp/site.zip -d /tmp/site
+          cp -R /tmp/site/. .
+          ls -la
+          du -sh assets/images
+
+      - name: Commit site files
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Site files are already up to date."
+          else
+            git commit -m "Add finished Nerissa Dhanpat website"
+            git push origin HEAD:main
+          fi
